@@ -1802,9 +1802,37 @@ html.anim-ready .hero-stagger {
     padding: 68px 0;
   }
 
+  .actions,
   .closing-actions {
-    flex-direction: column;
-    align-items: center;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .actions .dl-group--cyan,
+  .closing-actions .dl-group--cyan {
+    order: -1;
+    grid-column: span 2;
+  }
+
+  .actions .dl-group,
+  .closing-actions .dl-group {
+    width: 100%;
+  }
+
+  .actions .btn-primary,
+  .actions .btn-secondary,
+  .closing-actions .btn-primary,
+  .closing-actions .btn-secondary {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .actions .btn-online,
+  .closing-actions .btn-online {
+    width: 100%;
+    justify-content: center;
   }
 }
 
