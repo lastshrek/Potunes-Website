@@ -1,264 +1,63 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import Lenis from 'lenis'
 import { getVersionInfo } from '@/api'
 import type { VersionInfo } from '@/api/types'
+import { CREATOR_PROFILE, OPEN_SOURCE_PROJECTS } from '@/data/creatorData'
 
-type Lyric = { en: string; zh: string; active: boolean }
-type Track = {
-	id: string
-	title: string
-	artist: string
-	genre: string
-	duration: string
-	elapsed: string
-	progress: number
-	lyrics: Lyric[]
-	art: string
-}
+gsap.registerPlugin(ScrollTrigger)
 
-// 与线上 poche.pink 一致的原创赛博朋克封面（纯 SVG，无外部图片依赖）
-function enhanceArtwork(svgMarkup: string, id: number) {
-	const overlay = `
-		<g pointer-events="none" opacity="0.32" stroke="#ffffff" stroke-width="0.8">
-			<line x1="18" y1="12" x2="18" y2="24"/><line x1="12" y1="18" x2="24" y2="18"/>
-			<line x1="382" y1="376" x2="382" y2="388"/><line x1="376" y1="382" x2="388" y2="382"/>
-		</g>
-		<rect x="0" y="0" width="400" height="400" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2" pointer-events="none"/>
-		<rect x="14" y="0" width="2" height="400" fill="rgba(255,255,255,0.06)" pointer-events="none"/>
-		<g pointer-events="none" opacity="0.06">
-			<pattern id="dots-${id}" width="6" height="6" patternUnits="userSpaceOnUse">
-				<circle cx="1.5" cy="1.5" r="0.8" fill="#ffffff"/>
-			</pattern>
-			<rect width="400" height="400" fill="url(#dots-${id})"/>
-		</g>
-	`
-	return svgMarkup.replace('</svg>', overlay + '</svg>')
-}
-
-const rawTracks: Track[] = [
-	{
-		id: '01',
-		title: 'Neon Horizon',
-		artist: 'The Midnight Atlas',
-		genre: 'SYNTHWAVE',
-		duration: '03:56',
-		elapsed: '01:24',
-		progress: 36,
-		lyrics: [
-			{ en: 'Signals flicker over midnight glass,', zh: '信号在午夜玻璃幕墙上闪烁，', active: false },
-			{ en: 'Hold the frequency until the static fades.', zh: '守住这段频率，直到杂音彻底退潮。', active: true },
-			{ en: 'Every highway leads to another dawn.', zh: '每一条夜路都会通往下一场黎明。', active: false },
-		],
-		art: `
-			<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
-				<defs>
-					<linearGradient id="g0-bg" x1="0" y1="0" x2="1" y2="1">
-						<stop offset="0%" stop-color="#1d0d2e"/>
-						<stop offset="52%" stop-color="#5a1858"/>
-						<stop offset="100%" stop-color="#0b132b"/>
-					</linearGradient>
-					<linearGradient id="g0-sun" x1="0" y1="0" x2="0" y2="1">
-						<stop offset="0%" stop-color="#ffd166"/>
-						<stop offset="55%" stop-color="#ff2d95"/>
-						<stop offset="100%" stop-color="#7c2ae8"/>
-					</linearGradient>
-				</defs>
-				<rect width="400" height="400" fill="url(#g0-bg)"/>
-				<circle cx="200" cy="175" r="96" fill="url(#g0-sun)"/>
-				<rect x="90" y="182" width="220" height="7" fill="#1d0d2e" opacity="0.75"/>
-				<rect x="90" y="198" width="220" height="9" fill="#1d0d2e" opacity="0.82"/>
-				<rect x="90" y="216" width="220" height="12" fill="#1d0d2e" opacity="0.9"/>
-				<path d="M0 245 H400 V400 H0 Z" fill="#090712"/>
-				<g stroke="#00f0ff" stroke-opacity="0.48" stroke-width="1.4">
-					<line x1="200" y1="245" x2="-40" y2="400"/>
-					<line x1="200" y1="245" x2="60" y2="400"/>
-					<line x1="200" y1="245" x2="145" y2="400"/>
-					<line x1="200" y1="245" x2="255" y2="400"/>
-					<line x1="200" y1="245" x2="340" y2="400"/>
-					<line x1="200" y1="245" x2="440" y2="400"/>
-					<line x1="0" y1="265" x2="400" y2="265"/>
-					<line x1="0" y1="292" x2="400" y2="292"/>
-					<line x1="0" y1="330" x2="400" y2="330"/>
-					<line x1="0" y1="376" x2="400" y2="376"/>
-				</g>
-				<circle cx="200" cy="175" r="136" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-dasharray="6 8"/>
-			</svg>`,
-	},
-	{
-		id: '02',
-		title: 'Blue Hour',
-		artist: 'Klara Vance',
-		genre: 'ELECTRO',
-		duration: '04:12',
-		elapsed: '02:18',
-		progress: 55,
-		lyrics: [
-			{ en: 'Cold neon rain on concrete frames,', zh: '冷青色的雨落在水泥窗框上，', active: false },
-			{ en: 'We drift between the beat and the blue.', zh: '我们在鼓点与暮蓝时分之间漂流。', active: true },
-			{ en: 'Turn the volume past the city hum.', zh: '把音量推高，盖过整座城市的低鸣。', active: false },
-		],
-		art: `
-			<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
-				<defs>
-					<linearGradient id="g1-bg" x1="0" y1="0" x2="1" y2="1">
-						<stop offset="0%" stop-color="#07192b"/>
-						<stop offset="55%" stop-color="#103d5e"/>
-						<stop offset="100%" stop-color="#221338"/>
-					</linearGradient>
-				</defs>
-				<rect width="400" height="400" fill="url(#g1-bg)"/>
-				<circle cx="250" cy="155" r="118" fill="none" stroke="#00f0ff" stroke-opacity="0.45" stroke-width="1.5"/>
-				<circle cx="250" cy="155" r="82" fill="none" stroke="#00f0ff" stroke-opacity="0.7" stroke-width="2"/>
-				<circle cx="250" cy="155" r="44" fill="#00f0ff" fill-opacity="0.16"/>
-				<rect x="46" y="130" width="68" height="270" fill="#060c18" stroke="#00f0ff" stroke-opacity="0.35"/>
-				<rect x="130" y="90" width="84" height="310" fill="#081122" stroke="#ff2d95" stroke-opacity="0.4"/>
-				<rect x="234" y="175" width="76" height="225" fill="#050a14" stroke="#00f0ff" stroke-opacity="0.5"/>
-				<rect x="150" y="114" width="44" height="6" fill="#00f0ff"/>
-				<rect x="150" y="132" width="28" height="6" fill="#ff2d95"/>
-				<line x1="0" y1="312" x2="400" y2="312" stroke="#00f0ff" stroke-opacity="0.35" stroke-dasharray="4 6"/>
-			</svg>`,
-	},
-	{
-		id: '03',
-		title: 'Afterglow',
-		artist: 'Devon & Stereo',
-		genre: 'DREAM POP',
-		duration: '03:28',
-		elapsed: '01:02',
-		progress: 30,
-		lyrics: [
-			{ en: 'Tape hiss warms the open air,', zh: '磁带底噪让夜风变得温柔，', active: false },
-			{ en: 'Violet echoes linger in the room.', zh: '紫罗兰色的余音在房间里久久不散。', active: true },
-			{ en: 'Stay until the last track loops.', zh: '留到最后一首循环完毕。', active: false },
-		],
-		art: `
-			<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
-				<defs>
-					<linearGradient id="g2-bg" x1="0" y1="1" x2="1" y2="0">
-						<stop offset="0%" stop-color="#190e2b"/>
-						<stop offset="50%" stop-color="#8b2f7d"/>
-						<stop offset="100%" stop-color="#f79d65"/>
-					</linearGradient>
-				</defs>
-				<rect width="400" height="400" fill="url(#g2-bg)"/>
-				<polygon points="200,56 336,290 64,290" fill="none" stroke="#ffffff" stroke-opacity="0.82" stroke-width="2.5"/>
-				<polygon points="200,96 302,272 98,272" fill="#0d0818" fill-opacity="0.45" stroke="#00f0ff" stroke-opacity="0.65" stroke-width="1.5"/>
-				<line x1="20" y1="220" x2="152" y2="190" stroke="#ffffff" stroke-width="3" stroke-opacity="0.75"/>
-				<line x1="248" y1="190" x2="390" y2="156" stroke="#ff2d95" stroke-width="5" stroke-opacity="0.9"/>
-				<line x1="248" y1="202" x2="390" y2="184" stroke="#00f0ff" stroke-width="4" stroke-opacity="0.85"/>
-				<line x1="248" y1="214" x2="390" y2="212" stroke="#ffd166" stroke-width="3" stroke-opacity="0.8"/>
-				<circle cx="200" cy="212" r="24" fill="#ffffff" fill-opacity="0.2" stroke="#ffffff" stroke-opacity="0.7"/>
-			</svg>`,
-	},
-	{
-		id: '04',
-		title: 'Soft Signal',
-		artist: 'Noir District',
-		genre: 'ALT R&B',
-		duration: '04:05',
-		elapsed: '02:44',
-		progress: 67,
-		lyrics: [
-			{ en: 'Subway lights bleed through the fog,', zh: '地铁灯影穿过大雾缓缓洇开，', active: false },
-			{ en: 'Your voice cuts clean across the noise.', zh: '你的声音干脆地穿过整片喧嚣。', active: true },
-			{ en: 'Press repeat on 2:00 AM.', zh: '在凌晨两点按下单曲循环。', active: false },
-		],
-		art: `
-			<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
-				<defs>
-					<linearGradient id="g3-bg" x1="0" y1="0" x2="1" y2="1">
-						<stop offset="0%" stop-color="#120b24"/>
-						<stop offset="60%" stop-color="#431a6b"/>
-						<stop offset="100%" stop-color="#0f3d56"/>
-					</linearGradient>
-				</defs>
-				<rect width="400" height="400" fill="url(#g3-bg)"/>
-				<path d="M0 190 Q100 120 200 190 T400 190" fill="none" stroke="#ff2d95" stroke-width="2.5"/>
-				<path d="M0 215 Q100 145 200 215 T400 215" fill="none" stroke="#8b5cf6" stroke-width="2"/>
-				<path d="M0 240 Q100 170 200 240 T400 240" fill="none" stroke="#00f0ff" stroke-width="2.5"/>
-				<path d="M0 265 Q100 195 200 265 T400 265" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/>
-				<circle cx="290" cy="110" r="46" fill="#ff2d95" fill-opacity="0.28" stroke="#ff5cae" stroke-width="1.5"/>
-			</svg>`,
-	},
-	{
-		id: '05',
-		title: 'Last Train',
-		artist: 'Paloma & The Waves',
-		genre: 'INDIE POP',
-		duration: '03:42',
-		elapsed: '00:54',
-		progress: 24,
-		lyrics: [
-			{ en: 'Headphones on, platform empty,', zh: '戴上耳机，站台空无一人，', active: false },
-			{ en: 'The skyline hums in stereo.', zh: '天际线在立体声里轻轻共振。', active: true },
-			{ en: 'Keep the tape rolling through the dark.', zh: '让旋律一直陪着穿过夜色。', active: false },
-		],
-		art: `
-			<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
-				<defs>
-					<linearGradient id="g4-bg" x1="0" y1="0" x2="1" y2="1">
-						<stop offset="0%" stop-color="#141838"/>
-						<stop offset="55%" stop-color="#9e2a5c"/>
-						<stop offset="100%" stop-color="#f2845c"/>
-					</linearGradient>
-				</defs>
-				<rect width="400" height="400" fill="url(#g4-bg)"/>
-				<circle cx="200" cy="200" r="120" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5"/>
-				<circle cx="200" cy="200" r="88" fill="#0b0916" fill-opacity="0.55" stroke="#00f0ff" stroke-width="2"/>
-				<circle cx="200" cy="200" r="24" fill="#ff2d95"/>
-				<rect x="40" y="310" width="320" height="4" fill="#ffffff" fill-opacity="0.7"/>
-				<rect x="40" y="324" width="190" height="4" fill="#00f0ff"/>
-			</svg>`,
-	},
-]
-
-const TRACKS = rawTracks.map((track, idx) => ({ ...track, art: enhanceArtwork(track.art, idx) }))
-
-const waveBars = Array.from({ length: 36 }, (_, i) => ({
-	h: 8 + ((i * 19 + 7) % 26),
-	d: ((i % 7) * 0.11).toFixed(2) + 's',
-}))
-
-// 保留线上 poche.pink 背景数据流粒子下落动效（12 束青色垂直光丝）
 const dataDrops = [
-	{ left: '6%', height: '58px', duration: '3.4s', delay: '0.2s' },
-	{ left: '14%', height: '84px', duration: '4.6s', delay: '1.8s' },
-	{ left: '22%', height: '48px', duration: '2.9s', delay: '3.1s' },
-	{ left: '31%', height: '92px', duration: '5.1s', delay: '0.7s' },
-	{ left: '39%', height: '64px', duration: '3.8s', delay: '2.4s' },
-	{ left: '48%', height: '76px', duration: '4.2s', delay: '4.1s' },
-	{ left: '57%', height: '52px', duration: '3.1s', delay: '1.1s' },
-	{ left: '66%', height: '88px', duration: '4.9s', delay: '2.9s' },
-	{ left: '74%', height: '60px', duration: '3.5s', delay: '0.4s' },
-	{ left: '82%', height: '96px', duration: '5.4s', delay: '3.7s' },
-	{ left: '90%', height: '50px', duration: '2.7s', delay: '1.5s' },
-	{ left: '96%', height: '72px', duration: '4.3s', delay: '2.2s' },
+	{ left: '4%', height: '62px', duration: '3.2s', delay: '0.2s' },
+	{ left: '11%', height: '86px', duration: '4.4s', delay: '1.6s' },
+	{ left: '18%', height: '54px', duration: '2.9s', delay: '2.8s' },
+	{ left: '25%', height: '94px', duration: '4.9s', delay: '0.6s' },
+	{ left: '33%', height: '68px', duration: '3.7s', delay: '2.1s' },
+	{ left: '41%', height: '78px', duration: '4.1s', delay: '3.9s' },
+	{ left: '49%', height: '58px', duration: '3.0s', delay: '1.0s' },
+	{ left: '57%', height: '90px', duration: '4.7s', delay: '2.6s' },
+	{ left: '65%', height: '64px', duration: '3.4s', delay: '0.4s' },
+	{ left: '73%', height: '98px', duration: '5.2s', delay: '3.3s' },
+	{ left: '81%', height: '52px', duration: '2.7s', delay: '1.4s' },
+	{ left: '88%', height: '76px', duration: '4.2s', delay: '2.0s' },
+	{ left: '95%', height: '66px', duration: '3.6s', delay: '0.9s' },
 ]
 
-const currentTrackIdx = ref(0)
-const isPlaying = ref(true)
-const likedTracks = ref<Set<number>>(new Set([0]))
-const activePanel = ref<'desktop' | 'mobile'>('desktop')
+const TRACK_LABELS = [
+	{ index: '01', label: '桌面端 2x 实景', tag: 'TRACK 01 · DESKTOP' },
+	{ index: '02', label: '神光双语舞台', tag: 'TRACK 02 · GODLIGHT' },
+	{ index: '03', label: '移动端与车机', tag: 'TRACK 03 · MOBILE' },
+]
+
+const godlightView = ref<'video' | 'still'>('video')
+const avatarLoadFailed = ref(false)
 const activeMenu = ref<string | null>(null)
 const toastMessage = ref('')
 const isWindows = ref(false)
 const isMacOS = ref(false)
 const isIOS = ref(false)
 const prefersReduced = ref(false)
+const isFinePointer = ref(false)
+
+// Horizontal track reactive state
+const activeTrackIdx = ref(0)
+const trackProgress = ref(0)
+const globalProgress = ref(0)
+const moodWeights = ref({ desktop: 1, godlight: 0, mobile: 0 })
 
 const rootRef = ref<HTMLElement | null>(null)
-const stageWrapRef = ref<HTMLElement | null>(null)
-const stageRef = ref<HTMLElement | null>(null)
+const trackZoneRef = ref<HTMLElement | null>(null)
+const trackRailRef = ref<HTMLElement | null>(null)
 
-const currentTrack = computed(() => TRACKS[currentTrackIdx.value])
-const nextTrack = computed(() => TRACKS[(currentTrackIdx.value + 1) % TRACKS.length])
-const isLiked = computed(() => likedTracks.value.has(currentTrackIdx.value))
 const desktopLabel = computed(() => {
 	if (isMacOS.value) return '下载 macOS 版'
 	if (isWindows.value) return '下载 Windows 版'
 	return '下载桌面客户端'
 })
-const mobileLabel = computed(() => (isIOS.value ? 'iOS 暂不支持下载' : 'Android'))
+
+const mobileLabel = computed(() => (isIOS.value ? 'iOS 暂不支持直装' : '下载 Android'))
 
 const downloadUrls = ref({
 	windows: '',
@@ -275,8 +74,30 @@ const MENUS: Record<string, { menuId: string; triggerId: string }> = {
 
 let activeTrigger: HTMLElement | null = null
 let toastTimer: number | undefined
-let revealObserver: IntersectionObserver | null = null
-let scrollTicking = false
+let lenis: Lenis | null = null
+let lenisTicker: ((time: number) => void) | null = null
+let gsapMm: gsap.MatchMedia | null = null
+let horizontalTrigger: ScrollTrigger | null = null
+
+function onFramePointerMove(event: PointerEvent) {
+	if (!isFinePointer.value || prefersReduced.value) return
+	const el = event.currentTarget as HTMLElement
+	const rect = el.getBoundingClientRect()
+	const px = (event.clientX - rect.left) / Math.max(rect.width, 1)
+	const py = (event.clientY - rect.top) / Math.max(rect.height, 1)
+	const rx = ((0.5 - py) * 6).toFixed(2)
+	const ry = ((px - 0.5) * 8).toFixed(2)
+	el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`)
+	el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`)
+	el.style.setProperty('--rx', `${rx}deg`)
+	el.style.setProperty('--ry', `${ry}deg`)
+}
+
+function onFramePointerLeave(event: PointerEvent) {
+	const el = event.currentTarget as HTMLElement
+	el.style.setProperty('--rx', '0deg')
+	el.style.setProperty('--ry', '0deg')
+}
 
 function showToast(message: string) {
 	toastMessage.value = message
@@ -284,36 +105,6 @@ function showToast(message: string) {
 	toastTimer = window.setTimeout(() => {
 		toastMessage.value = ''
 	}, 2600)
-}
-
-function selectTrack(idx: number) {
-	currentTrackIdx.value = idx
-	isPlaying.value = true
-}
-
-function playPrev() {
-	currentTrackIdx.value = (currentTrackIdx.value - 1 + TRACKS.length) % TRACKS.length
-	isPlaying.value = true
-}
-
-function playNext() {
-	currentTrackIdx.value = (currentTrackIdx.value + 1) % TRACKS.length
-	isPlaying.value = true
-}
-
-function togglePlay() {
-	isPlaying.value = !isPlaying.value
-}
-
-function toggleLike() {
-	const next = new Set(likedTracks.value)
-	if (next.has(currentTrackIdx.value)) {
-		next.delete(currentTrackIdx.value)
-	} else {
-		next.add(currentTrackIdx.value)
-		showToast(`已收藏《${currentTrack.value.title}》`)
-	}
-	likedTracks.value = next
 }
 
 function openMenu(key: string, trigger: HTMLElement | null) {
@@ -344,7 +135,6 @@ function toggleMenu(key: string, trigger: HTMLElement | null) {
 function onMenuTrigger(key: string, event: MouseEvent) {
 	event.stopPropagation()
 	const current = event.currentTarget as HTMLElement
-	// 无论从主按钮还是箭头打开，焦点归还都指向带 aria-controls 的箭头按钮
 	const trigger = current.closest('.dl-group')?.querySelector<HTMLElement>('[aria-controls]') ?? current
 	toggleMenu(key, trigger)
 }
@@ -364,7 +154,7 @@ function openDownload(url: string, label: string) {
 		window.open(url, '_blank', 'noopener')
 		showToast(`已打开 ${label}`)
 	} else {
-		showToast(`正在准备 ${label} 下载包`)
+		showToast(`正在获取 ${label} 下载地址`)
 	}
 }
 
@@ -386,17 +176,55 @@ function onBottomDesktopMain(event: MouseEvent) {
 
 function onMobileMain() {
 	if (isIOS.value) {
-		showToast('iOS 暂不支持直接下载')
+		showToast('iOS 暂不支持直接安装')
 		return
 	}
 	downloadAndroid()
 }
 
-function onBottomMobileMain() {
-	onMobileMain()
+function smoothScrollToY(y: number) {
+	if (lenis) {
+		lenis.scrollTo(y, { duration: 1.05 })
+	} else {
+		window.scrollTo({ top: y, behavior: prefersReduced.value ? 'auto' : 'smooth' })
+	}
 }
 
-async function getVersion() {
+function scrollToSelector(selector: string, event?: Event) {
+	event?.preventDefault()
+	const target = document.querySelector<HTMLElement>(selector)
+	if (!target) return
+	if (lenis) {
+		lenis.scrollTo(target, { offset: -64, duration: 1.0 })
+	} else {
+		target.scrollIntoView({ behavior: prefersReduced.value ? 'auto' : 'smooth' })
+	}
+}
+
+function scrollToTrack(index: number) {
+	if (horizontalTrigger) {
+		const targetY =
+			horizontalTrigger.start +
+			(horizontalTrigger.end - horizontalTrigger.start) * (index / (TRACK_LABELS.length - 1))
+		smoothScrollToY(targetY)
+		return
+	}
+	const slide = trackRailRef.value?.children[index] as HTMLElement | undefined
+	if (slide) {
+		slide.scrollIntoView({ behavior: prefersReduced.value ? 'auto' : 'smooth', block: 'start' })
+	}
+}
+
+function updateMoodFromProgress(p: number) {
+	// Smooth crossfade weights across Track 01 (0.0) -> Track 02 (0.5) -> Track 03 (1.0)
+	const desktop = Math.max(0, 1 - p * 2.2)
+	const godlight = Math.max(0, 1 - Math.abs(p - 0.5) * 2.4)
+	const mobile = Math.max(0, (p - 0.52) * 2.2)
+	moodWeights.value = { desktop, godlight, mobile }
+	activeTrackIdx.value = p < 0.34 ? 0 : p < 0.72 ? 1 : 2
+}
+
+async function fetchVersions() {
 	try {
 		const response: any = await getVersionInfo()
 		const versions: VersionInfo[] = Array.isArray(response)
@@ -414,74 +242,155 @@ async function getVersion() {
 	}
 }
 
-function updateScrollStage() {
-	scrollTicking = false
-	const wrap = stageWrapRef.value
-	const stage = stageRef.value
-	if (!wrap || !stage) return
-	if (prefersReduced.value) {
-		stage.style.setProperty('--scroll-p', '1')
-		return
-	}
-	const rect = wrap.getBoundingClientRect()
-	const vh = window.innerHeight || 900
-	const raw = (vh - rect.top) / (vh * 0.65)
-	const clamped = Math.max(0, Math.min(1, raw))
-	stage.style.setProperty('--scroll-p', clamped.toFixed(3))
-}
-
-function onScroll() {
-	if (!scrollTicking) {
-		scrollTicking = true
-		requestAnimationFrame(updateScrollStage)
-	}
-}
-
 onMounted(() => {
 	const ua = navigator.userAgent.toLowerCase()
 	isWindows.value = ua.includes('windows')
-	isMacOS.value = ua.includes('mac os')
+	isMacOS.value = ua.includes('macintosh') || ua.includes('mac os x')
 	isIOS.value = /iphone|ipad|ipod/.test(ua)
-	prefersReduced.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-	void getVersion()
+	prefersReduced.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+	isFinePointer.value = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+	if (prefersReduced.value) {
+		godlightView.value = 'still'
+	}
+
+	void fetchVersions()
 
 	document.addEventListener('click', onDocClick)
 	document.addEventListener('keydown', onKeydown)
 
-	const revealTargets = rootRef.value?.querySelectorAll('.reveal') ?? []
-	if (!prefersReduced.value && 'IntersectionObserver' in window) {
-		revealObserver = new IntersectionObserver(
-			entries => {
-				entries.forEach(entry => {
-					if (entry.isIntersecting) {
-						entry.target.classList.add('is-visible')
-						revealObserver?.unobserve(entry.target)
-					}
-				})
-			},
-			{ threshold: 0.12 },
-		)
-		revealTargets.forEach(target => revealObserver?.observe(target))
-	} else {
-		revealTargets.forEach(target => target.classList.add('is-visible'))
+	// 1. Lenis smooth scroll coupled to GSAP ScrollTrigger clock (skipped on reduced motion)
+	if (!prefersReduced.value) {
+		lenis = new Lenis({
+			duration: 1.05,
+			easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+			smoothWheel: true,
+		})
+		lenis.on('scroll', ScrollTrigger.update)
+		lenisTicker = (time: number) => {
+			lenis?.raf(time * 1000)
+		}
+		gsap.ticker.add(lenisTicker)
+		gsap.ticker.lagSmoothing(0)
 	}
 
-	window.addEventListener('scroll', onScroll, { passive: true })
-	updateScrollStage()
+	// 2. GSAP matchMedia: Desktop horizontal track gallery + Mobile vertical graceful fallback
+	gsapMm = gsap.matchMedia()
+
+	gsapMm.add('(prefers-reduced-motion: no-preference)', () => {
+		// Global scroll progress bar
+		ScrollTrigger.create({
+			trigger: rootRef.value,
+			start: 'top top',
+			end: 'bottom bottom',
+			onUpdate: (self) => {
+				globalProgress.value = self.progress
+			},
+		})
+
+		// Creator & Ledger sequential crisp entrance (once: true, never replays on scroll up)
+		const creatorHead = rootRef.value?.querySelector('.creator-header')
+		if (creatorHead) {
+			gsap.from(creatorHead, {
+				y: 28,
+				opacity: 0,
+				duration: 0.72,
+				ease: 'power3.out',
+				scrollTrigger: { trigger: creatorHead, start: 'top 84%', once: true },
+			})
+		}
+
+		const rows = rootRef.value?.querySelectorAll('.ledger-row')
+		if (rows && rows.length) {
+			gsap.from(rows, {
+				x: -18,
+				opacity: 0,
+				duration: 0.55,
+				stagger: 0.065,
+				ease: 'power3.out',
+				scrollTrigger: { trigger: '.oss-ledger', start: 'top 82%', once: true },
+			})
+		}
+
+		const closingInner = rootRef.value?.querySelector('.closing-inner')
+		if (closingInner) {
+			gsap.from(closingInner, {
+				y: 26,
+				opacity: 0,
+				duration: 0.7,
+				ease: 'power3.out',
+				scrollTrigger: { trigger: closingInner, start: 'top 86%', once: true },
+			})
+		}
+	})
+
+	// Desktop (>= 961px) Horizontal Track Gallery pinned scrub + dynamic mood morph
+	gsapMm.add('(min-width: 961px) and (prefers-reduced-motion: no-preference)', () => {
+		const zone = trackZoneRef.value
+		const rail = trackRailRef.value
+		if (!zone || !rail) return
+
+		const getDistance = () => Math.max(0, rail.scrollWidth - window.innerWidth)
+
+		const tween = gsap.to(rail, {
+			x: () => -getDistance(),
+			ease: 'none',
+			scrollTrigger: {
+				trigger: zone,
+				start: 'top 64px',
+				end: () => `+=${Math.max(window.innerHeight * 1.9, getDistance())}`,
+				pin: true,
+				scrub: 0.85,
+				invalidateOnRefresh: true,
+				anticipatePin: 1,
+				onUpdate: (self) => {
+					trackProgress.value = self.progress
+					updateMoodFromProgress(self.progress)
+				},
+			},
+		})
+
+		horizontalTrigger = tween.scrollTrigger ?? null
+
+		return () => {
+			horizontalTrigger = null
+		}
+	})
+
+	// Mobile/Tablet (< 961px): vertical chapters with mood tracking on scroll
+	gsapMm.add('(max-width: 960px)', () => {
+		const slides = trackRailRef.value?.querySelectorAll<HTMLElement>('.h-slide') ?? []
+		slides.forEach((slide, idx) => {
+			ScrollTrigger.create({
+				trigger: slide,
+				start: 'top 55%',
+				end: 'bottom 45%',
+				onEnter: () => updateMoodFromProgress(idx / 2),
+				onEnterBack: () => updateMoodFromProgress(idx / 2),
+			})
+		})
+	})
 })
 
 onUnmounted(() => {
-	window.clearTimeout(toastTimer)
 	document.removeEventListener('click', onDocClick)
 	document.removeEventListener('keydown', onKeydown)
-	window.removeEventListener('scroll', onScroll)
-	revealObserver?.disconnect()
+	window.clearTimeout(toastTimer)
+	gsapMm?.revert()
+	if (lenisTicker) gsap.ticker.remove(lenisTicker)
+	lenis?.destroy()
+	lenis = null
+	horizontalTrigger = null
 })
 </script>
 
 <template>
-	<main class="page" ref="rootRef">
+	<div class="site-root" ref="rootRef">
+		<a class="skip-link" href="#main-content">跳到正文</a>
+
+		<!-- Original PoTunes Cyber Grid, Horizontal Scan Beam & Vertical Cyan Data Drops -->
+		<div class="cyber-grid-bg" aria-hidden="true"></div>
+		<div class="scan-beam" aria-hidden="true"></div>
 		<div class="data-drops" aria-hidden="true">
 			<div
 				v-for="(drop, idx) in dataDrops"
@@ -495,273 +404,481 @@ onUnmounted(() => {
 				}"
 			></div>
 		</div>
-		<div class="wrap">
-			<nav class="nav" aria-label="主导航">
-				<a class="brand" href="#top">破破 <em>PoTunes</em></a>
-				<div class="links">
-					<a href="#player">播放器</a>
-					<a href="#covers">封面档案</a>
-					<a href="#download">客户端下载</a>
-				</div>
-			</nav>
 
-			<section class="hero" id="top">
-				<div class="hero-copy">
-					<div class="kicker hero-stagger" style="--delay: 0ms;">POTUNES // 跨平台欧美音乐播放器</div>
-					<h1 class="title" id="hero-glitch">
+		<!-- Dynamic 3-Channel Chapter Mood Wash (Desktop Cyan -> GodLight Warm Amber -> Mobile Rose) -->
+		<div class="mood-stage" aria-hidden="true">
+			<div class="mood-layer mood-layer--desktop" :style="{ opacity: moodWeights.desktop }"></div>
+			<div class="mood-layer mood-layer--godlight" :style="{ opacity: moodWeights.godlight }"></div>
+			<div class="mood-layer mood-layer--mobile" :style="{ opacity: moodWeights.mobile }"></div>
+		</div>
+		<div class="cyber-vignette" aria-hidden="true"></div>
+
+		<!-- Global Reading Progress Fiber -->
+		<div
+			class="scroll-progress"
+			:style="{ transform: `scaleX(${globalProgress})` }"
+			aria-hidden="true"
+		></div>
+
+		<header class="site-header">
+			<div class="wrap nav-inner">
+				<a class="brand" href="#top" aria-label="破破 PoTunes 首页" @click="scrollToSelector('#top', $event)">
+					<span class="brand-dot" aria-hidden="true"></span>
+					<span class="brand-zh">破破</span>
+					<span class="brand-en">PoTunes</span>
+				</a>
+				<nav class="nav-links" aria-label="页面导航">
+					<a href="#tracks" @click="scrollToSelector('#tracks', $event)">三端音轨</a>
+					<a href="#creator" @click="scrollToSelector('#creator', $event)">作者与开源</a>
+					<a href="#download" @click="scrollToSelector('#download', $event)">客户端下载</a>
+				</nav>
+				<a class="nav-online" href="https://music.poche.pink" target="_blank" rel="noopener">
+					在线聆听 <span aria-hidden="true">↗</span>
+				</a>
+			</div>
+		</header>
+
+		<main id="main-content">
+			<!-- Act 1: Original PoTunes 3-Layer Glitch Title + Dual Neon Underline + Full-Viewport Stage -->
+			<section class="hero-stage" id="top">
+				<div class="wrap hero-center">
+					<h1 class="hero-title" id="hero-glitch" aria-label="破破">
 						<span class="glitch-layer glitch-pink" aria-hidden="true">破破</span>
 						<span class="glitch-layer glitch-cyan" aria-hidden="true">破破</span>
 						<span class="title-face">破破</span>
 					</h1>
-					<p class="subtitle hero-stagger" style="--delay: 100ms;">欧美音乐的 <b>破界之选</b></p>
-					<p class="lead hero-stagger" style="--delay: 150ms;">发现、收藏你喜爱的欧美音乐。支持桌面与移动多端同步，随时随地享受纯净高码率听觉体验。</p>
 
-					<div class="actions hero-stagger" style="--delay: 200ms;">
+					<div class="hero-tagline-wrap">
+						<p class="hero-tagline">
+							欧美音乐的 <span class="tagline-accent">破界之选</span>
+						</p>
+						<span class="tagline-line tagline-line--pink" aria-hidden="true"></span>
+						<span class="tagline-line tagline-line--cyan" aria-hidden="true"></span>
+					</div>
+
+					<p class="hero-lead">
+						发现、收藏你喜爱的欧美音乐。支持桌面与移动多端同步，随时随地享受纯净高码率听觉体验。
+					</p>
+
+					<div class="cta-row cta-row--center">
 						<div class="dl-group">
-							<button type="button" class="btn-primary" @click="onDesktopMain($event)">
-								<span>{{ desktopLabel }}</span>
+							<button class="btn-primary" type="button" @click="onDesktopMain($event)">
+								{{ desktopLabel }}
 							</button>
-							<button type="button" class="dl-trigger" id="desktop-menu-trigger" aria-haspopup="true" :aria-expanded="activeMenu === 'desktop'" aria-controls="desktop-menu" aria-label="选择桌面端系统" @click="onMenuTrigger('desktop', $event)">
-								<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+							<button
+								class="btn-primary btn-caret"
+								type="button"
+								id="desktop-menu-trigger"
+								aria-label="选择桌面端版本"
+								aria-haspopup="menu"
+								aria-controls="desktop-menu"
+								:aria-expanded="activeMenu === 'desktop'"
+								@click="onMenuTrigger('desktop', $event)"
+							>
+								<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<polyline points="6 9 12 15 18 9" />
+								</svg>
 							</button>
-							<div class="popover-menu" :class="{ 'is-open': activeMenu === 'desktop' }" id="desktop-menu" role="menu" aria-labelledby="desktop-menu-trigger">
-								<button type="button" class="popover-item" role="menuitem" @click="closeAllMenus(false); downloadMac()">
-									<span>macOS 版</span><small>Apple Silicon / Intel</small>
+							<div class="popover" :class="{ open: activeMenu === 'desktop' }" id="desktop-menu" role="menu">
+								<button class="popover-item" type="button" role="menuitem" @click="downloadMac">
+									<strong>macOS 客户端</strong>
+									<span>Apple Silicon / Intel</span>
 								</button>
-								<button type="button" class="popover-item" role="menuitem" @click="closeAllMenus(false); downloadWindows()">
-									<span>Windows 版</span><small>Win 10 / 11 x64</small>
+								<button class="popover-item" type="button" role="menuitem" @click="downloadWindows">
+									<strong>Windows 客户端</strong>
+									<span>Windows 10 / 11 (x64)</span>
 								</button>
 							</div>
 						</div>
 
-						<div class="dl-group dl-group--cyan">
-							<button type="button" class="btn-secondary" :disabled="isIOS" @click="onMobileMain()">
-								<span>{{ mobileLabel }}</span>
+						<div class="dl-group">
+							<button class="btn-secondary" type="button" @click="onMobileMain">
+								{{ mobileLabel }}
 							</button>
-							<button v-if="!isIOS" type="button" class="dl-trigger--cyan" id="mobile-menu-trigger" aria-haspopup="true" :aria-expanded="activeMenu === 'mobile'" aria-controls="mobile-menu" aria-label="选择移动端平台" @click="onMenuTrigger('mobile', $event)">
-								<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+							<button
+								class="btn-secondary btn-caret"
+								type="button"
+								id="mobile-menu-trigger"
+								aria-label="展开移动端选项"
+								aria-haspopup="menu"
+								aria-controls="mobile-menu"
+								:aria-expanded="activeMenu === 'mobile'"
+								@click="onMenuTrigger('mobile', $event)"
+							>
+								<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<polyline points="6 9 12 15 18 9" />
+								</svg>
 							</button>
-							<div v-if="!isIOS" class="popover-menu" :class="{ 'is-open': activeMenu === 'mobile' }" id="mobile-menu" role="menu" aria-labelledby="mobile-menu-trigger">
-								<button type="button" class="popover-item" role="menuitem" @click="closeAllMenus(false); downloadAndroid()">
-									<span>Android 下载</span><small>APK 安装包</small>
+							<div class="popover" :class="{ open: activeMenu === 'mobile' }" id="mobile-menu" role="menu">
+								<button class="popover-item" type="button" role="menuitem" @click="downloadAndroid">
+									<strong>Android APK</strong>
+									<span>手机与平板</span>
 								</button>
+								<div class="popover-item is-disabled" role="menuitem" aria-disabled="true">
+									<strong>iOS 客户端</strong>
+									<span>暂未上架 App Store</span>
+								</div>
 							</div>
 						</div>
 
-						<a class="btn-online" href="https://music.poche.pink" target="_blank" rel="noopener">▷ 在线聆听 ↗</a>
+						<a class="btn-ghost" href="https://music.poche.pink" target="_blank" rel="noopener">
+							在线聆听 <span aria-hidden="true">↗</span>
+						</a>
 					</div>
 
-					<div class="platforms hero-stagger" style="--delay: 250ms;">
-						<span>MACOS</span><span>WINDOWS</span><span>ANDROID</span>
-					</div>
+					<p class="hero-platforms">macOS · Windows · Android · Web · MIT 开源</p>
 				</div>
 
-				<div class="hero-stage hero-stagger" style="--delay: 140ms;">
-					<div class="collage" aria-label="专辑封面拼贴">
-						<button v-for="idx in 3" :key="idx" type="button" class="sleeve-btn" :class="[['one', 'two', 'three'][idx - 1], { 'is-active': currentTrackIdx === idx - 1 }]" :aria-label="`播放 ${TRACKS[idx - 1].title}`" @click="selectTrack(idx - 1)">
-							<div style="width:100%;height:100%;" v-html="TRACKS[idx - 1].art"></div>
-							<span class="sleeve-label">0{{ idx }} / {{ ['NEON', 'BLUE', 'GLOW'][idx - 1] }}</span>
-						</button>
-					</div>
-
-					<div class="mini-player" :class="{ 'is-paused': !isPlaying }">
-						<div class="mini-top">
-							<span class="mini-live">PO TUNES · NOW PLAYING</span>
-							<span class="mono">FLAC 24-BIT</span>
-						</div>
-						<div class="mini-track">
-							<div class="mini-art" v-html="currentTrack.art"></div>
-							<div class="mini-meta">
-								<b>{{ currentTrack.title }}</b>
-								<small>{{ currentTrack.artist }}</small>
-							</div>
-							<button type="button" class="icon-btn" :class="{ 'is-liked': isLiked }" aria-label="收藏曲目" :aria-pressed="isLiked" @click="toggleLike">{{ isLiked ? '♥' : '♡' }}</button>
-						</div>
-						<div class="bars" aria-hidden="true">
-							<i v-for="(bar, i) in waveBars" :key="i" :style="`--h:${bar.h}px;--d:${bar.d}`"></i>
-						</div>
-						<div class="mini-progress-track" role="progressbar" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="currentTrack.progress">
-							<div class="mini-progress-fill" :style="`--prog: ${currentTrack.progress}%`"></div>
-						</div>
-						<div class="mini-bottom">
-							<span>{{ currentTrack.elapsed }}</span>
-							<div class="mini-controls">
-								<button type="button" class="icon-btn" data-prev aria-label="上一首" @click="playPrev">‹</button>
-								<button type="button" class="play-pill" aria-label="暂停或播放" @click="togglePlay">{{ isPlaying ? 'Ⅱ' : '▶' }}</button>
-								<button type="button" class="icon-btn" data-next aria-label="下一首" @click="playNext">›</button>
-							</div>
-							<span>{{ currentTrack.duration }}</span>
-						</div>
-					</div>
-				</div>
+				<a class="scroll-cue" href="#tracks" aria-label="向下滑动进入横向音轨画廊" @click="scrollToSelector('#tracks', $event)">
+					<span class="scroll-cue-line" aria-hidden="true"></span>
+					<span class="scroll-cue-label">向下滑动进入三端音轨</span>
+				</a>
 			</section>
 
-			<section class="section" id="player">
-				<div class="section-head">
-					<h2>不只是播放器，是你的私人频率控制台。</h2>
-					<p>POTUNES STUDIO // DESKTOP &amp; MOBILE</p>
-				</div>
+			<!-- Act 2: Horizontal Track Gallery & Chapter Color Morph (GSAP ScrollTrigger Pinned Scrub) -->
+			<section class="track-zone" id="tracks" ref="trackZoneRef">
+				<div class="track-hud">
+					<div class="wrap track-hud-inner">
+						<div class="track-ruler" role="tablist" aria-label="三端音轨章节切换">
+							<button
+								v-for="(item, idx) in TRACK_LABELS"
+								:key="item.index"
+								type="button"
+								role="tab"
+								class="ruler-btn"
+								:class="{ 'is-active': activeTrackIdx === idx }"
+								:aria-selected="activeTrackIdx === idx"
+								@click="scrollToTrack(idx)"
+							>
+								<span class="ruler-num">{{ item.index }}</span>
+								<span class="ruler-name">{{ item.label }}</span>
+							</button>
+							<div class="ruler-progress" aria-hidden="true">
+								<span class="ruler-fill" :style="{ transform: `scaleX(${Math.max(0.06, trackProgress)})` }"></span>
+							</div>
+						</div>
 
-				<div class="player-toolbar">
-					<div class="segmented" role="tablist" aria-label="播放器端切换" :data-active="activePanel">
-						<div class="seg-indicator" aria-hidden="true"></div>
-						<button type="button" class="seg-btn" role="tab" id="tab-desktop" :aria-selected="activePanel === 'desktop'" aria-controls="panel-desktop" @click="activePanel = 'desktop'">桌面端工作台</button>
-						<button type="button" class="seg-btn" role="tab" id="tab-mobile" :aria-selected="activePanel === 'mobile'" aria-controls="panel-mobile" @click="activePanel = 'mobile'">移动端随身听</button>
+						<a class="skip-track-link" href="#creator" @click="scrollToSelector('#creator', $event)">
+							跳过画廊 <span aria-hidden="true">↓</span>
+						</a>
 					</div>
-					<span class="scroll-hint">点击下方任意曲目或封面，全站播放器实时联动</span>
 				</div>
 
-				<div class="device-stage-wrap" ref="stageWrapRef">
-					<div class="device-stage" ref="stageRef">
-						<div class="device-panel" :class="{ 'is-active': activePanel === 'desktop' }" role="tabpanel" id="panel-desktop" aria-labelledby="tab-desktop">
-							<div class="app-window">
-								<div class="app-titlebar">
-									<div class="traffic-lights" aria-hidden="true"><span class="tl-red"></span><span class="tl-yellow"></span><span class="tl-green"></span></div>
-									<div class="app-search">搜索歌手、专辑或曲目...</div>
-									<div class="app-user"><span class="app-user-dot"></span><span>PoTunes Member</span></div>
+				<div class="track-viewport">
+					<div class="h-rail" ref="trackRailRef">
+						<!-- Track 01: Desktop 2x Retina Real Client -->
+						<article class="h-slide" id="desktop">
+							<div class="wrap slide-grid">
+								<div class="slide-copy">
+									<span class="slide-index">01 / 03</span>
+									<h2 class="slide-title">桌面端 v2.2.1<br />暗黑极简曲库。</h2>
+									<p class="slide-desc">
+										精选合集、专辑档案与底部封面取色彗星进度条同屏呈现，冷青赛博底色克制不抢眼，切回工作窗口也能通过 macOS 顶部菜单栏随时看词切歌。
+									</p>
+									<ul class="slide-points">
+										<li>专辑封面 ColorThief 实时取色，进度条与音量条自动呼应</li>
+										<li>支持 macOS 菜单栏实时滚动歌词与全局快捷键播控</li>
+									</ul>
+									<a class="text-link" href="https://github.com/lastshrek/Polayer-Desktop" target="_blank" rel="noopener">
+										查看桌面端开源代码 Polayer-Desktop <span aria-hidden="true">↗</span>
+									</a>
 								</div>
 
-								<div class="app-body">
-									<aside class="app-sidebar" aria-label="播放器侧栏">
-										<div>
-											<div class="side-group-label">DISCOVER</div>
-											<div class="side-nav">
-												<button type="button" class="side-item" :class="{ 'is-current': currentTrackIdx === idx }" v-for="(label, idx) in ['正在播放', '精选歌单', '午夜电台']" :key="label" @click="selectTrack(idx)">{{ label }}</button>
-											</div>
-										</div>
-										<div>
-											<div class="side-group-label">MY PLAYLISTS</div>
-											<div class="side-nav">
-												<button type="button" class="side-item" :class="{ 'is-current': currentTrackIdx === idx }" v-for="(item, idx) in [{ label: 'Synthwave', color: '#ff2d95' }, { label: 'Electro', color: '#00f0ff' }, { label: 'Dream Pop', color: '#f59e0b' }, { label: 'Alt R&B', color: '#8b5cf6' }]" :key="item.label" @click="selectTrack(idx)">
-													<span class="genre-dot" :style="{ background: item.color }"></span>{{ item.label }}
-												</button>
-											</div>
-										</div>
-									</aside>
+								<figure
+									class="slide-media-shell specular-shell"
+									@pointermove="onFramePointerMove"
+									@pointerleave="onFramePointerLeave"
+								>
+									<div class="specular-rim" aria-hidden="true"></div>
+									<img
+										src="/showcase/desktop-home-hd.png"
+										alt="破破桌面端 v2.2.1 真实运行界面：深色侧栏、精选合集与底部封面取色彗星进度条"
+										width="2880"
+										height="1800"
+										class="slide-plate"
+										fetchpriority="high"
+									/>
+								</figure>
+							</div>
+						</article>
 
-									<div class="app-main">
-										<div class="now-split">
-											<div class="now-cover" v-html="currentTrack.art"></div>
-											<div class="lyrics-box">
-												<div class="lyrics-kicker">TRACK {{ currentTrack.id }} // {{ currentTrack.genre }}</div>
-												<div>
-													<p class="lyric-line" :class="{ 'is-active': line.active }" v-for="(line, i) in currentTrack.lyrics" :key="i">
-														{{ line.en }}<span>{{ line.zh }}</span>
-													</p>
-												</div>
-											</div>
-										</div>
-										<div class="queue-strip">
-											<button type="button" class="queue-chip" :class="{ 'is-active': currentTrackIdx === idx }" v-for="(track, idx) in TRACKS.slice(0, 4)" :key="track.id" @click="selectTrack(idx)">
-												<div class="queue-thumb" v-html="track.art"></div>
-												<div class="queue-info"><b>{{ track.title }}</b><small>{{ track.artist }}</small></div>
+						<!-- Track 02: GodLight Bilingual Stage (1920x1200 Live Video + Warm Amber Mood Morph) -->
+						<article class="h-slide" id="godlight">
+							<div class="wrap slide-grid">
+								<div class="slide-copy">
+									<div class="slide-head-inline">
+										<span class="slide-index">02 / 03</span>
+										<div class="view-switch" role="group" aria-label="神光实景模式">
+											<button
+												type="button"
+												class="view-switch-btn"
+												:class="{ 'is-active': godlightView === 'video' }"
+												:aria-pressed="godlightView === 'video'"
+												@click="godlightView = 'video'"
+											>
+												实机录屏
+											</button>
+											<button
+												type="button"
+												class="view-switch-btn"
+												:class="{ 'is-active': godlightView === 'still' }"
+												:aria-pressed="godlightView === 'still'"
+												@click="godlightView = 'still'"
+											>
+												高清定格
 											</button>
 										</div>
 									</div>
+
+									<h2 class="slide-title">把歌词唱成<br />一场光影。</h2>
+									<p class="slide-desc">
+										滑入这一幕，整页环境光晕无缝共振为当前专辑的暖琥珀色温。四层光学漫反射、斜向光束与悬浮光尘，让每一首欧美歌都有独立舞台。
+									</p>
+									<ul class="slide-points">
+										<li>中英双语大字动态歌词，支持一键切换译文与纯享模式</li>
+										<li>实机 1920×1200 高清录屏呈现真实光束与彗星进度流动</li>
+									</ul>
 								</div>
 
-								<div class="app-dock">
-									<div class="dock-track">
-										<div class="dock-art" v-html="currentTrack.art"></div>
-										<div class="dock-meta"><b>{{ currentTrack.title }}</b><small>{{ currentTrack.artist }}</small></div>
-									</div>
-									<div class="dock-controls">
-										<button type="button" class="icon-btn" aria-label="上一首" @click="playPrev">◀</button>
-										<button type="button" class="play-pill" aria-label="播放或暂停" @click="togglePlay">{{ isPlaying ? 'Ⅱ' : '▶' }}</button>
-										<button type="button" class="icon-btn" aria-label="下一首" @click="playNext">▶</button>
-									</div>
-									<div class="dock-right">
-										<span>{{ currentTrack.elapsed }} / {{ currentTrack.duration }}</span>
-										<div class="vol-track" aria-hidden="true"><div class="vol-fill"></div></div>
-									</div>
+								<figure
+									class="slide-media-shell slide-media-shell--cinema specular-shell"
+									@pointermove="onFramePointerMove"
+									@pointerleave="onFramePointerLeave"
+								>
+									<div class="specular-rim" aria-hidden="true"></div>
+									<video
+										v-if="godlightView === 'video' && !prefersReduced"
+										class="slide-plate slide-plate--cover"
+										src="/showcase/desktop-godlight.mp4"
+										poster="/showcase/desktop-godlight-hd.png"
+										autoplay
+										muted
+										loop
+										playsinline
+										preload="metadata"
+										aria-label="破破神光动态歌词与光束舞台实时运行录屏"
+									></video>
+									<img
+										v-else
+										class="slide-plate slide-plate--cover"
+										src="/showcase/desktop-godlight-hd.png"
+										alt="破破神光动态歌词高清定格画面"
+										width="1920"
+										height="1200"
+										loading="lazy"
+									/>
+								</figure>
+							</div>
+						</article>
+
+						<!-- Track 03: Mobile & Car Dual 3x Portrait Showcase -->
+						<article class="h-slide" id="mobile">
+							<div class="wrap slide-grid">
+								<div class="slide-copy">
+									<span class="slide-index">03 / 03</span>
+									<h2 class="slide-title">离了桌面，<br />手机与车机一样顺手。</h2>
+									<p class="slide-desc">
+										Web 移动端与 Flutter 原生端延续同一套暗黑美学。底部三栏快捷导航单手即可探索切歌，点开全屏即刻进入竖屏神光歌词舞台。
+									</p>
+									<ul class="slide-points">
+										<li>3 倍超清竖屏渲染，双语大字在手机上依然舒展好读</li>
+										<li>Flutter 端支持后台媒体中心、灵动岛进度同步与横屏车载驾驶台</li>
+									</ul>
+									<a class="text-link" href="https://github.com/lastshrek/Polayer-Mobile" target="_blank" rel="noopener">
+										查看移动端开源代码 Polayer-Mobile <span aria-hidden="true">↗</span>
+									</a>
+								</div>
+
+								<div class="mobile-plates">
+									<figure class="portrait-plate">
+										<div
+											class="tilt-card specular-shell"
+											@pointermove="onFramePointerMove"
+											@pointerleave="onFramePointerLeave"
+										>
+											<div class="specular-rim" aria-hidden="true"></div>
+											<img
+												src="/showcase/mobile-home-hd.png"
+												alt="破破移动端发现页 3x 高清实机截图"
+												width="1170"
+												height="2532"
+												loading="lazy"
+											/>
+										</div>
+										<figcaption>曲库发现与底部播控</figcaption>
+									</figure>
+
+									<figure class="portrait-plate portrait-plate--offset">
+										<div
+											class="tilt-card specular-shell"
+											@pointermove="onFramePointerMove"
+											@pointerleave="onFramePointerLeave"
+										>
+											<div class="specular-rim" aria-hidden="true"></div>
+											<img
+												src="/showcase/mobile-godlight-hd.png"
+												alt="破破移动端单手神光动态歌词页 3x 高清实机截图"
+												width="1170"
+												height="2532"
+												loading="lazy"
+											/>
+										</div>
+										<figcaption>单手神光歌词舞台</figcaption>
+									</figure>
+								</div>
+							</div>
+						</article>
+					</div>
+				</div>
+			</section>
+
+			<!-- Act 3: Return to Vertical — Creator & Open-Source Liner Notes Ledger -->
+			<section class="section section--scrim" id="creator">
+				<div class="wrap">
+					<div class="creator-header">
+						<div class="creator-id">
+							<img
+								v-if="!avatarLoadFailed"
+								:src="CREATOR_PROFILE.avatarUrl"
+								:alt="`${CREATOR_PROFILE.name} 头像`"
+								width="64"
+								height="64"
+								class="creator-avatar"
+								loading="lazy"
+								@error="avatarLoadFailed = true"
+							/>
+							<span v-else class="creator-avatar creator-avatar--fallback" aria-hidden="true">
+								{{ CREATOR_PROFILE.initials }}
+							</span>
+							<div class="creator-meta">
+								<div class="creator-name-line">
+									<h2 class="creator-name">{{ CREATOR_PROFILE.name }}</h2>
+									<span class="creator-handle">{{ CREATOR_PROFILE.handle }}</span>
+								</div>
+								<p class="creator-bio">{{ CREATOR_PROFILE.bio }}</p>
+							</div>
+						</div>
+
+						<div class="creator-links">
+							<a
+								v-for="social in CREATOR_PROFILE.socials"
+								:key="social.label"
+								:href="social.href"
+								:target="social.href.startsWith('mailto:') ? undefined : '_blank'"
+								:rel="social.href.startsWith('mailto:') ? undefined : 'noopener'"
+								class="creator-link"
+							>
+								{{ social.label }} <span aria-hidden="true">↗</span>
+							</a>
+						</div>
+					</div>
+
+					<div class="oss-ledger" aria-label="作者开源项目目录">
+						<a
+							v-for="project in OPEN_SOURCE_PROJECTS"
+							:key="project.repo"
+							:href="project.url"
+							target="_blank"
+							rel="noopener"
+							class="ledger-row"
+							:class="{ 'is-featured': project.featured }"
+						>
+							<span class="ledger-num">{{ project.index }}</span>
+							<div class="ledger-title-group">
+								<strong class="ledger-name">{{ project.name }}</strong>
+								<span class="ledger-stack">{{ project.stack }}</span>
+							</div>
+							<p class="ledger-summary">{{ project.summary }}</p>
+							<span class="ledger-arrow" aria-hidden="true">↗</span>
+						</a>
+					</div>
+				</div>
+			</section>
+
+			<!-- Act 4: Quiet Download Closing Band -->
+			<section class="closing" id="download">
+				<div class="wrap closing-inner">
+					<h2 class="closing-title">现在就能听。</h2>
+					<p class="closing-sub">在浏览器里直接打开，或安装对应系统的本地客户端。</p>
+
+					<div class="cta-row cta-row--center">
+						<div class="dl-group">
+							<button class="btn-primary" type="button" @click="onBottomDesktopMain($event)">
+								{{ desktopLabel }}
+							</button>
+							<button
+								class="btn-primary btn-caret"
+								type="button"
+								id="bottom-desktop-trigger"
+								aria-label="选择桌面端版本"
+								aria-haspopup="menu"
+								aria-controls="bottom-desktop-menu"
+								:aria-expanded="activeMenu === 'bottom-desktop'"
+								@click="onMenuTrigger('bottom-desktop', $event)"
+							>
+								<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<polyline points="6 9 12 15 18 9" />
+								</svg>
+							</button>
+							<div class="popover popover--up" :class="{ open: activeMenu === 'bottom-desktop' }" id="bottom-desktop-menu" role="menu">
+								<button class="popover-item" type="button" role="menuitem" @click="downloadMac">
+									<strong>macOS 客户端</strong>
+									<span>Apple Silicon / Intel</span>
+								</button>
+								<button class="popover-item" type="button" role="menuitem" @click="downloadWindows">
+									<strong>Windows 客户端</strong>
+									<span>Windows 10 / 11 (x64)</span>
+								</button>
+							</div>
+						</div>
+
+						<div class="dl-group">
+							<button class="btn-secondary" type="button" @click="onMobileMain">
+								{{ mobileLabel }}
+							</button>
+							<button
+								class="btn-secondary btn-caret"
+								type="button"
+								id="bottom-mobile-trigger"
+								aria-label="展开移动端选项"
+								aria-haspopup="menu"
+								aria-controls="bottom-mobile-menu"
+								:aria-expanded="activeMenu === 'bottom-mobile'"
+								@click="onMenuTrigger('bottom-mobile', $event)"
+							>
+								<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<polyline points="6 9 12 15 18 9" />
+								</svg>
+							</button>
+							<div class="popover popover--up" :class="{ open: activeMenu === 'bottom-mobile' }" id="bottom-mobile-menu" role="menu">
+								<button class="popover-item" type="button" role="menuitem" @click="downloadAndroid">
+									<strong>Android APK</strong>
+									<span>手机与平板</span>
+								</button>
+								<div class="popover-item is-disabled" role="menuitem" aria-disabled="true">
+									<strong>iOS 客户端</strong>
+									<span>暂未上架 App Store</span>
 								</div>
 							</div>
 						</div>
 
-						<div class="device-panel" :class="{ 'is-active': activePanel === 'mobile' }" role="tabpanel" id="panel-mobile" aria-labelledby="tab-mobile">
-							<div class="mobile-pair">
-								<div class="phone-shell">
-									<div class="phone-notch" aria-hidden="true"></div>
-									<div class="phone-art" v-html="currentTrack.art"></div>
-									<div class="phone-title"><b>{{ currentTrack.title }}</b><small>{{ currentTrack.artist }} · 2026</small></div>
-									<div class="mini-progress-track"><div class="mini-progress-fill" :style="`--prog: ${currentTrack.progress}%`"></div></div>
-									<div class="phone-times"><span>{{ currentTrack.elapsed }}</span><span>{{ currentTrack.duration }}</span></div>
-									<div class="phone-controls">
-										<button type="button" class="icon-btn" aria-label="上一首" @click="playPrev">◀</button>
-										<button type="button" class="play-pill" aria-label="播放或暂停" @click="togglePlay">{{ isPlaying ? 'Ⅱ' : '▶' }}</button>
-										<button type="button" class="icon-btn" aria-label="下一首" @click="playNext">▶</button>
-									</div>
-									<div class="phone-pill">Coming Up Next: {{ nextTrack.title }}</div>
-								</div>
-
-								<div class="phone-shell">
-									<div class="phone-notch" aria-hidden="true"></div>
-									<div class="phone-lyrics-head">
-										<div class="lyrics-kicker">LIVE TRANSLATION</div>
-										<b>{{ currentTrack.title }} · 双语同步歌词</b>
-									</div>
-									<div class="phone-lyrics">
-										<p class="lyric-line" :class="{ 'is-active': line.active }" v-for="(line, i) in currentTrack.lyrics" :key="i">
-											{{ line.en }}<span>{{ line.zh }}</span>
-										</p>
-									</div>
-								</div>
-							</div>
-						</div>
+						<a class="btn-ghost" href="https://music.poche.pink" target="_blank" rel="noopener">
+							在线聆听 <span aria-hidden="true">↗</span>
+						</a>
 					</div>
 				</div>
 			</section>
+		</main>
 
-			<section class="section" id="covers">
-				<div class="section-head">
-					<h2>给每种心情，一张封面。</h2>
-					<p>COVER ARCHIVE // CLICK TO PLAY</p>
-				</div>
-				<div class="album-grid reveal">
-					<button v-for="(track, idx) in TRACKS" :key="track.id" type="button" class="album-card" :class="{ 'is-featured': idx === 0, 'is-playing': currentTrackIdx === idx }" @click="selectTrack(idx)">
-						<div class="album-bg" v-html="track.art"></div>
-						<div class="album-scrim"></div>
-						<div class="album-top">
-							<span>{{ track.id }}<span class="album-genre-sep"> // </span><span class="album-genre-txt">{{ track.genre }}</span></span>
-							<span class="album-badge">{{ currentTrackIdx === idx ? (isPlaying ? 'PLAYING' : 'PAUSED') : track.duration }}</span>
-						</div>
-						<div class="album-bottom"><strong>{{ track.title }}</strong><span>{{ track.artist }}</span></div>
-					</button>
-				</div>
-			</section>
+		<footer class="site-footer">
+			<div class="wrap footer-inner">
+				<span>破破 PoTunes</span>
+				<span class="footer-meta">MIT Open Source · © 2026 Purchas Raul</span>
+			</div>
+		</footer>
 
-			<section class="closing reveal" id="download">
-				<h2>下一首，听你喜欢的。</h2>
-				<p>PoTunes 破破 · 为欧美音乐打造的桌面与移动播放器</p>
-				<div class="closing-actions">
-					<div class="dl-group">
-						<button type="button" class="btn-primary" @click="onBottomDesktopMain($event)"><span>{{ desktopLabel }}</span></button>
-						<button type="button" class="dl-trigger" id="bottom-desktop-trigger" aria-haspopup="true" :aria-expanded="activeMenu === 'bottom-desktop'" aria-controls="bottom-desktop-menu" aria-label="选择桌面端安装包" @click="onMenuTrigger('bottom-desktop', $event)">
-							<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-						</button>
-						<div class="popover-menu is-up" :class="{ 'is-open': activeMenu === 'bottom-desktop' }" id="bottom-desktop-menu" role="menu" aria-labelledby="bottom-desktop-trigger">
-							<button type="button" class="popover-item" role="menuitem" @click="closeAllMenus(false); downloadMac()"><span>macOS 版</span><small>Apple Silicon / Intel</small></button>
-							<button type="button" class="popover-item" role="menuitem" @click="closeAllMenus(false); downloadWindows()"><span>Windows 版</span><small>Win 10 / 11 x64</small></button>
-						</div>
-					</div>
-
-					<div class="dl-group dl-group--cyan">
-						<button type="button" class="btn-secondary" :disabled="isIOS" @click="onBottomMobileMain()"><span>{{ mobileLabel }}</span></button>
-						<button v-if="!isIOS" type="button" class="dl-trigger--cyan" id="bottom-mobile-trigger" aria-haspopup="true" :aria-expanded="activeMenu === 'bottom-mobile'" aria-controls="bottom-mobile-menu" aria-label="选择移动端安装包" @click="onMenuTrigger('bottom-mobile', $event)">
-							<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-						</button>
-						<div v-if="!isIOS" class="popover-menu is-up" :class="{ 'is-open': activeMenu === 'bottom-mobile' }" id="bottom-mobile-menu" role="menu" aria-labelledby="bottom-mobile-trigger">
-							<button type="button" class="popover-item" role="menuitem" @click="closeAllMenus(false); downloadAndroid()"><span>Android 下载</span><small>APK 安装包</small></button>
-						</div>
-					</div>
-
-					<a class="btn-online" href="https://music.poche.pink" target="_blank" rel="noopener">▷ 在线聆听 ↗</a>
-				</div>
-			</section>
-
-			<footer class="footer"><b>破破 PoTunes</b><span>© 2026 PoTunes</span></footer>
+		<div class="toast" :class="{ show: Boolean(toastMessage) }" role="status" aria-live="polite">
+			{{ toastMessage }}
 		</div>
-
-		<div class="toast" :class="{ 'is-shown': !!toastMessage }" role="status" aria-live="polite">{{ toastMessage }}</div>
-	</main>
+	</div>
 </template>
