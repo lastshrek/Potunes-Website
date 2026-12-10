@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import Lenis from 'lenis'
 import { getVersionInfo } from '@/api'
 import type { VersionInfo } from '@/api/types'
 import { CREATOR_PROFILE, OPEN_SOURCE_PROJECTS } from '@/data/creatorData'
@@ -41,15 +40,18 @@ const isIOS = ref(false)
 const prefersReduced = ref(false)
 const isFinePointer = ref(false)
 
-// Horizontal track reactive state
+// Only update reactive tab state on threshold crossing (0..2); continuous scroll visuals write directly to DOM refs
 const activeTrackIdx = ref(0)
-const trackProgress = ref(0)
-const globalProgress = ref(0)
-const moodWeights = ref({ desktop: 1, godlight: 0, mobile: 0 })
 
 const rootRef = ref<HTMLElement | null>(null)
 const trackZoneRef = ref<HTMLElement | null>(null)
 const trackRailRef = ref<HTMLElement | null>(null)
+const progressBarRef = ref<HTMLElement | null>(null)
+const rulerFillRef = ref<HTMLElement | null>(null)
+const moodDesktopRef = ref<HTMLElement | null>(null)
+const moodGodlightRef = ref<HTMLElement | null>(null)
+const moodMobileRef = ref<HTMLElement | null>(null)
+const godlightVideoRef = ref<HTMLVideoElement | null>(null)
 
 const desktopLabel = computed(() => {
 	if (isMacOS.value) return '下载 macOS 版'
@@ -74,10 +76,10 @@ const MENUS: Record<string, { menuId: string; triggerId: string }> = {
 
 let activeTrigger: HTMLElement | null = null
 let toastTimer: number | undefined
-let lenis: Lenis | null = null
-let lenisTicker: ((time: number) => void) | null = null
 let gsapMm: gsap.MatchMedia | null = null
 let horizontalTrigger: ScrollTrigger | null = null
+let isTrackVisible = false
+let lastTrackProgress = 0
 
 function onFramePointerMove(event: PointerEvent) {
 	if (!isFinePointer.value || prefersReduced.value) return
@@ -183,22 +185,18 @@ function onMobileMain() {
 }
 
 function smoothScrollToY(y: number) {
-	if (lenis) {
-		lenis.scrollTo(y, { duration: 1.05 })
-	} else {
-		window.scrollTo({ top: y, behavior: prefersReduced.value ? 'auto' : 'smooth' })
-	}
+	window.scrollTo({
+		top: Math.max(0, y),
+		behavior: prefersReduced.value ? 'auto' : 'smooth',
+	})
 }
 
 function scrollToSelector(selector: string, event?: Event) {
 	event?.preventDefault()
 	const target = document.querySelector<HTMLElement>(selector)
 	if (!target) return
-	if (lenis) {
-		lenis.scrollTo(target, { offset: -64, duration: 1.0 })
-	} else {
-		target.scrollIntoView({ behavior: prefersReduced.value ? 'auto' : 'smooth' })
-	}
+	const top = target.getBoundingClientRect().top + window.scrollY - 64
+	smoothScrollToY(selector === '#top' ? 0 : top)
 }
 
 function scrollToTrack(index: number) {
@@ -211,18 +209,55 @@ function scrollToTrack(index: number) {
 	}
 	const slide = trackRailRef.value?.children[index] as HTMLElement | undefined
 	if (slide) {
-		slide.scrollIntoView({ behavior: prefersReduced.value ? 'auto' : 'smooth', block: 'start' })
+		const top = slide.getBoundingClientRect().top + window.scrollY - 76
+		smoothScrollToY(top)
 	}
 }
 
-function updateMoodFromProgress(p: number) {
-	// Smooth crossfade weights across Track 01 (0.0) -> Track 02 (0.5) -> Track 03 (1.0)
+function syncVideoPlayback(p: number) {
+	const video = godlightVideoRef.value
+	if (!video) return
+	if (godlightView.value !== 'video' || prefersReduced.value || !isTrackVisible) {
+		if (!video.paused) video.pause()
+		return
+	}
+	// Play only when approaching or viewing GodLight track (0.12 .. 0.94)
+	const inView = p > 0.12 && p < 0.94
+	if (inView && video.paused) {
+		void video.play().catch(() => {})
+	} else if (!inView && !video.paused) {
+		video.pause()
+	}
+}
+
+function applyTrackVisuals(p: number, isDesktopHorizontal = true) {
+	lastTrackProgress = p
 	const desktop = Math.max(0, 1 - p * 2.2)
 	const godlight = Math.max(0, 1 - Math.abs(p - 0.5) * 2.4)
 	const mobile = Math.max(0, (p - 0.52) * 2.2)
-	moodWeights.value = { desktop, godlight, mobile }
-	activeTrackIdx.value = p < 0.34 ? 0 : p < 0.72 ? 1 : 2
+
+	if (moodDesktopRef.value) moodDesktopRef.value.style.opacity = desktop.toFixed(3)
+	if (moodGodlightRef.value) moodGodlightRef.value.style.opacity = godlight.toFixed(3)
+	if (moodMobileRef.value) moodMobileRef.value.style.opacity = mobile.toFixed(3)
+	if (rulerFillRef.value) {
+		rulerFillRef.value.style.transform = `scaleX(${Math.max(0.06, p).toFixed(4)})`
+	}
+
+	const nextIdx = p < 0.34 ? 0 : p < 0.72 ? 1 : 2
+	if (nextIdx !== activeTrackIdx.value) {
+		activeTrackIdx.value = nextIdx
+	}
+
+	if (isDesktopHorizontal) {
+		syncVideoPlayback(p)
+	}
 }
+
+watch(godlightView, () => {
+	void nextTick(() => {
+		syncVideoPlayback(lastTrackProgress)
+	})
+})
 
 async function fetchVersions() {
 	try {
@@ -259,32 +294,19 @@ onMounted(() => {
 	document.addEventListener('click', onDocClick)
 	document.addEventListener('keydown', onKeydown)
 
-	// 1. Lenis smooth scroll coupled to GSAP ScrollTrigger clock (skipped on reduced motion)
-	if (!prefersReduced.value) {
-		lenis = new Lenis({
-			duration: 1.05,
-			easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-			smoothWheel: true,
-		})
-		lenis.on('scroll', ScrollTrigger.update)
-		lenisTicker = (time: number) => {
-			lenis?.raf(time * 1000)
-		}
-		gsap.ticker.add(lenisTicker)
-		gsap.ticker.lagSmoothing(0)
-	}
-
-	// 2. GSAP matchMedia: Desktop horizontal track gallery + Mobile vertical graceful fallback
+	// GSAP matchMedia: Native Sticky + Zero-Re-render Horizontal Track (Desktop) & Vertical Flow (Mobile)
 	gsapMm = gsap.matchMedia()
 
 	gsapMm.add('(prefers-reduced-motion: no-preference)', () => {
-		// Global scroll progress bar
+		// Global scroll progress bar updated directly on compositor transform
 		ScrollTrigger.create({
 			trigger: rootRef.value,
 			start: 'top top',
 			end: 'bottom bottom',
 			onUpdate: (self) => {
-				globalProgress.value = self.progress
+				if (progressBarRef.value) {
+					progressBarRef.value.style.transform = `scaleX(${self.progress.toFixed(4)})`
+				}
 			},
 		})
 
@@ -324,7 +346,7 @@ onMounted(() => {
 		}
 	})
 
-	// Desktop (>= 961px) Horizontal Track Gallery pinned scrub + dynamic mood morph
+	// Desktop (>= 961px): Native CSS position:sticky stage + pure GSAP horizontal scrub (no pin-jump)
 	gsapMm.add('(min-width: 961px) and (prefers-reduced-motion: no-preference)', () => {
 		const zone = trackZoneRef.value
 		const rail = trackRailRef.value
@@ -335,17 +357,31 @@ onMounted(() => {
 		const tween = gsap.to(rail, {
 			x: () => -getDistance(),
 			ease: 'none',
+			force3D: true,
 			scrollTrigger: {
 				trigger: zone,
 				start: 'top 64px',
-				end: () => `+=${Math.max(window.innerHeight * 1.9, getDistance())}`,
-				pin: true,
-				scrub: 0.85,
+				end: 'bottom bottom',
+				scrub: 0.2,
 				invalidateOnRefresh: true,
-				anticipatePin: 1,
+				onEnter: () => {
+					isTrackVisible = true
+					syncVideoPlayback(lastTrackProgress)
+				},
+				onEnterBack: () => {
+					isTrackVisible = true
+					syncVideoPlayback(lastTrackProgress)
+				},
+				onLeave: () => {
+					isTrackVisible = false
+					if (godlightVideoRef.value && !godlightVideoRef.value.paused) godlightVideoRef.value.pause()
+				},
+				onLeaveBack: () => {
+					isTrackVisible = false
+					if (godlightVideoRef.value && !godlightVideoRef.value.paused) godlightVideoRef.value.pause()
+				},
 				onUpdate: (self) => {
-					trackProgress.value = self.progress
-					updateMoodFromProgress(self.progress)
+					applyTrackVisuals(self.progress, true)
 				},
 			},
 		})
@@ -354,19 +390,34 @@ onMounted(() => {
 
 		return () => {
 			horizontalTrigger = null
+			isTrackVisible = false
 		}
 	})
 
-	// Mobile/Tablet (< 961px): vertical chapters with mood tracking on scroll
+	// Mobile/Tablet (< 961px): vertical chapters with mood tracking & video visibility on scroll
 	gsapMm.add('(max-width: 960px)', () => {
 		const slides = trackRailRef.value?.querySelectorAll<HTMLElement>('.h-slide') ?? []
 		slides.forEach((slide, idx) => {
 			ScrollTrigger.create({
 				trigger: slide,
-				start: 'top 55%',
-				end: 'bottom 45%',
-				onEnter: () => updateMoodFromProgress(idx / 2),
-				onEnterBack: () => updateMoodFromProgress(idx / 2),
+				start: 'top 60%',
+				end: 'bottom 40%',
+				onEnter: () => {
+					applyTrackVisuals(idx / 2, false)
+					if (idx === 1 && !prefersReduced.value && godlightView.value === 'video') {
+						void godlightVideoRef.value?.play().catch(() => {})
+					} else if (idx !== 1 && godlightVideoRef.value && !godlightVideoRef.value.paused) {
+						godlightVideoRef.value.pause()
+					}
+				},
+				onEnterBack: () => {
+					applyTrackVisuals(idx / 2, false)
+					if (idx === 1 && !prefersReduced.value && godlightView.value === 'video') {
+						void godlightVideoRef.value?.play().catch(() => {})
+					} else if (idx !== 1 && godlightVideoRef.value && !godlightVideoRef.value.paused) {
+						godlightVideoRef.value.pause()
+					}
+				},
 			})
 		})
 	})
@@ -377,9 +428,6 @@ onUnmounted(() => {
 	document.removeEventListener('keydown', onKeydown)
 	window.clearTimeout(toastTimer)
 	gsapMm?.revert()
-	if (lenisTicker) gsap.ticker.remove(lenisTicker)
-	lenis?.destroy()
-	lenis = null
 	horizontalTrigger = null
 })
 </script>
@@ -407,16 +455,17 @@ onUnmounted(() => {
 
 		<!-- Dynamic 3-Channel Chapter Mood Wash (Desktop Cyan -> GodLight Warm Amber -> Mobile Rose) -->
 		<div class="mood-stage" aria-hidden="true">
-			<div class="mood-layer mood-layer--desktop" :style="{ opacity: moodWeights.desktop }"></div>
-			<div class="mood-layer mood-layer--godlight" :style="{ opacity: moodWeights.godlight }"></div>
-			<div class="mood-layer mood-layer--mobile" :style="{ opacity: moodWeights.mobile }"></div>
+			<div class="mood-layer mood-layer--desktop" ref="moodDesktopRef" style="opacity: 1;"></div>
+			<div class="mood-layer mood-layer--godlight" ref="moodGodlightRef" style="opacity: 0;"></div>
+			<div class="mood-layer mood-layer--mobile" ref="moodMobileRef" style="opacity: 0;"></div>
 		</div>
 		<div class="cyber-vignette" aria-hidden="true"></div>
 
 		<!-- Global Reading Progress Fiber -->
 		<div
 			class="scroll-progress"
-			:style="{ transform: `scaleX(${globalProgress})` }"
+			ref="progressBarRef"
+			style="transform: scaleX(0);"
 			aria-hidden="true"
 		></div>
 
@@ -535,37 +584,38 @@ onUnmounted(() => {
 				</a>
 			</section>
 
-			<!-- Act 2: Horizontal Track Gallery & Chapter Color Morph (GSAP ScrollTrigger Pinned Scrub) -->
-			<section class="track-zone" id="tracks" ref="trackZoneRef">
-				<div class="track-hud">
-					<div class="wrap track-hud-inner">
-						<div class="track-ruler" role="tablist" aria-label="三端音轨章节切换">
-							<button
-								v-for="(item, idx) in TRACK_LABELS"
-								:key="item.index"
-								type="button"
-								role="tab"
-								class="ruler-btn"
-								:class="{ 'is-active': activeTrackIdx === idx }"
-								:aria-selected="activeTrackIdx === idx"
-								@click="scrollToTrack(idx)"
-							>
-								<span class="ruler-num">{{ item.index }}</span>
-								<span class="ruler-name">{{ item.label }}</span>
-							</button>
-							<div class="ruler-progress" aria-hidden="true">
-								<span class="ruler-fill" :style="{ transform: `scaleX(${Math.max(0.06, trackProgress)})` }"></span>
+			<!-- Act 2: Native Sticky Stage + GSAP Horizontal Track Gallery & Chapter Color Morph -->
+			<section class="track-scroll-container" id="tracks" ref="trackZoneRef">
+				<div class="track-sticky">
+					<div class="track-hud">
+						<div class="wrap track-hud-inner">
+							<div class="track-ruler" role="tablist" aria-label="三端音轨章节切换">
+								<button
+									v-for="(item, idx) in TRACK_LABELS"
+									:key="item.index"
+									type="button"
+									role="tab"
+									class="ruler-btn"
+									:class="{ 'is-active': activeTrackIdx === idx }"
+									:aria-selected="activeTrackIdx === idx"
+									@click="scrollToTrack(idx)"
+								>
+									<span class="ruler-num">{{ item.index }}</span>
+									<span class="ruler-name">{{ item.label }}</span>
+								</button>
+								<div class="ruler-progress" aria-hidden="true">
+									<span class="ruler-fill" ref="rulerFillRef" style="transform: scaleX(0.06);"></span>
+								</div>
 							</div>
+
+							<a class="skip-track-link" href="#creator" @click="scrollToSelector('#creator', $event)">
+								跳过画廊 <span aria-hidden="true">↓</span>
+							</a>
 						</div>
-
-						<a class="skip-track-link" href="#creator" @click="scrollToSelector('#creator', $event)">
-							跳过画廊 <span aria-hidden="true">↓</span>
-						</a>
 					</div>
-				</div>
 
-				<div class="track-viewport">
-					<div class="h-rail" ref="trackRailRef">
+					<div class="track-viewport">
+						<div class="h-rail" ref="trackRailRef">
 						<!-- Track 01: Desktop 2x Retina Real Client -->
 						<article class="h-slide" id="desktop">
 							<div class="wrap slide-grid">
@@ -648,10 +698,10 @@ onUnmounted(() => {
 									<div class="specular-rim" aria-hidden="true"></div>
 									<video
 										v-if="godlightView === 'video' && !prefersReduced"
+										ref="godlightVideoRef"
 										class="slide-plate slide-plate--cover"
 										src="/showcase/desktop-godlight.mp4"
 										poster="/showcase/desktop-godlight-hd.png"
-										autoplay
 										muted
 										loop
 										playsinline
@@ -728,6 +778,7 @@ onUnmounted(() => {
 								</div>
 							</div>
 						</article>
+						</div>
 					</div>
 				</div>
 			</section>
