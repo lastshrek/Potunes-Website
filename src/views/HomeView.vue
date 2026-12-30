@@ -61,9 +61,12 @@ const desktopLabel = computed(() => {
 
 const mobileLabel = computed(() => (isIOS.value ? 'iOS 暂不支持直装' : '下载 Android'))
 
+const desktopVersion = ref('2.4.0')
+
 const downloadUrls = ref({
 	windows: '',
-	mac: '',
+	mac: 'https://api.poche.pink/updates/PoTunes-2.4.0-arm64.dmg',
+	macIntel: 'https://api.poche.pink/updates/PoTunes-2.4.0-x64.dmg',
 	android: '',
 })
 
@@ -160,7 +163,8 @@ function openDownload(url: string, label: string) {
 	}
 }
 
-const downloadMac = () => openDownload(downloadUrls.value.mac, 'macOS 客户端')
+const downloadMac = () => openDownload(downloadUrls.value.mac, 'macOS 客户端 (Apple Silicon)')
+const downloadMacIntel = () => openDownload(downloadUrls.value.macIntel, 'macOS 客户端 (Intel)')
 const downloadWindows = () => openDownload(downloadUrls.value.windows, 'Windows 客户端')
 const downloadAndroid = () => openDownload(downloadUrls.value.android, 'Android 安装包')
 
@@ -268,9 +272,17 @@ async function fetchVersions() {
 				? response.data
 				: []
 		versions.forEach((item: VersionInfo) => {
-			if (item.platform === 'android') downloadUrls.value.android = item.a_url
-			if (item.platform === 'Windows') downloadUrls.value.windows = item.a_url
-			if (item.platform === 'MacOS') downloadUrls.value.mac = item.a_url
+			if (item.platform === 'android' && item.a_url) downloadUrls.value.android = item.a_url
+			if (item.platform === 'Windows' && item.a_url) downloadUrls.value.windows = item.a_url
+			if (item.platform === 'MacOS') {
+				if (item.a_version) desktopVersion.value = item.a_version
+				if (item.a_url) {
+					downloadUrls.value.mac = item.a_url
+					downloadUrls.value.macIntel = item.a_url.includes('-arm64.dmg')
+						? item.a_url.replace('-arm64.dmg', '-x64.dmg')
+						: item.a_url
+				}
+			}
 		})
 	} catch (error: any) {
 		console.error('获取版本信息失败:', error?.message ?? error)
@@ -530,8 +542,12 @@ onUnmounted(() => {
 							</button>
 							<div class="popover" :class="{ open: activeMenu === 'desktop' }" id="desktop-menu" role="menu">
 								<button class="popover-item" type="button" role="menuitem" @click="downloadMac">
-									<strong>macOS 客户端</strong>
-									<span>Apple Silicon / Intel</span>
+									<strong>macOS (Apple Silicon)</strong>
+									<span>M1 – M4 系列芯片 (.dmg)</span>
+								</button>
+								<button class="popover-item" type="button" role="menuitem" @click="downloadMacIntel">
+									<strong>macOS (Intel)</strong>
+									<span>Intel 芯片 Mac (.dmg)</span>
 								</button>
 								<button class="popover-item" type="button" role="menuitem" @click="downloadWindows">
 									<strong>Windows 客户端</strong>
@@ -621,13 +637,13 @@ onUnmounted(() => {
 							<div class="wrap slide-grid">
 								<div class="slide-copy">
 									<span class="slide-index">01 / 03</span>
-									<h2 class="slide-title">桌面端 v2.2.1<br />暗黑极简曲库。</h2>
+									<h2 class="slide-title">桌面端 v{{ desktopVersion }}<br />暗黑极简曲库。</h2>
 									<p class="slide-desc">
-										精选合集、专辑档案与底部封面取色彗星进度条同屏呈现，冷青赛博底色克制不抢眼，切回工作窗口也能通过 macOS 顶部菜单栏随时看词切歌。
+										精选合集、专辑档案与底部封面取色彗星进度条同屏呈现，冷青赛博底色克制不抢眼，切回工作窗口也能通过 macOS 顶部菜单栏随时看词。
 									</p>
 									<ul class="slide-points">
 										<li>专辑封面 ColorThief 实时取色，进度条与音量条自动呼应</li>
-										<li>支持 macOS 菜单栏实时滚动歌词与全局快捷键播控</li>
+										<li>支持 macOS 菜单栏封面歌词、单曲电台、听歌回顾与一键在线更新</li>
 									</ul>
 									<a class="text-link" href="https://github.com/lastshrek/Polayer-Desktop" target="_blank" rel="noopener">
 										查看桌面端开源代码 Polayer-Desktop <span aria-hidden="true">↗</span>
@@ -642,7 +658,7 @@ onUnmounted(() => {
 									<div class="specular-rim" aria-hidden="true"></div>
 									<img
 										src="/showcase/desktop-home-hd.png"
-										alt="破破桌面端 v2.2.1 真实运行界面：深色侧栏、精选合集与底部封面取色彗星进度条"
+										:alt="`破破桌面端 v${desktopVersion} 真实运行界面：深色侧栏、精选合集与底部封面取色彗星进度条`"
 										width="2880"
 										height="1800"
 										class="slide-plate"
@@ -873,8 +889,12 @@ onUnmounted(() => {
 							</button>
 							<div class="popover popover--up" :class="{ open: activeMenu === 'bottom-desktop' }" id="bottom-desktop-menu" role="menu">
 								<button class="popover-item" type="button" role="menuitem" @click="downloadMac">
-									<strong>macOS 客户端</strong>
-									<span>Apple Silicon / Intel</span>
+									<strong>macOS (Apple Silicon)</strong>
+									<span>M1 – M4 系列芯片 (.dmg)</span>
+								</button>
+								<button class="popover-item" type="button" role="menuitem" @click="downloadMacIntel">
+									<strong>macOS (Intel)</strong>
+									<span>Intel 芯片 Mac (.dmg)</span>
 								</button>
 								<button class="popover-item" type="button" role="menuitem" @click="downloadWindows">
 									<strong>Windows 客户端</strong>
