@@ -34,6 +34,7 @@ const godlightView = ref<'video' | 'still'>('video')
 const avatarLoadFailed = ref(false)
 const activeMenu = ref<string | null>(null)
 const toastMessage = ref('')
+const isWindows = ref(false)
 const isMacOS = ref(false)
 const isIOS = ref(false)
 const prefersReduced = ref(false)
@@ -52,7 +53,11 @@ const moodGodlightRef = ref<HTMLElement | null>(null)
 const moodMobileRef = ref<HTMLElement | null>(null)
 const godlightVideoRef = ref<HTMLVideoElement | null>(null)
 
-const desktopLabel = '下载 macOS 版'
+const desktopLabel = computed(() => {
+	if (isMacOS.value) return '下载 macOS 版'
+	if (isWindows.value) return '下载 Windows 版'
+	return '下载桌面客户端'
+})
 
 const mobileLabel = computed(() => (isIOS.value ? 'iOS 暂不支持直装' : '下载 Android'))
 
@@ -61,6 +66,7 @@ const desktopVersion = ref('2.4.0')
 const downloadUrls = ref({
 	mac: 'https://api.poche.pink/updates/PoTunes-2.4.0-arm64.dmg',
 	macIntel: 'https://api.poche.pink/updates/PoTunes-2.4.0-x64.dmg',
+	windows: 'https://api.poche.pink/updates/PoTunes-2.4.0-x64-setup.exe',
 	android: '',
 })
 
@@ -159,10 +165,18 @@ function openDownload(url: string, label: string) {
 
 const downloadMac = () => openDownload(downloadUrls.value.mac, 'macOS 客户端 (Apple Silicon)')
 const downloadMacIntel = () => openDownload(downloadUrls.value.macIntel, 'macOS 客户端 (Intel)')
+const downloadWindows = () => openDownload(downloadUrls.value.windows, 'Windows 客户端 (x64)')
 const downloadAndroid = () => openDownload(downloadUrls.value.android, 'Android 安装包')
+
+const desktopMenuItems = [
+	{ key: 'mac-arm64', title: 'macOS (Apple Silicon)', desc: 'M1 – M4 系列芯片 (.dmg)', action: downloadMac },
+	{ key: 'mac-x64', title: 'macOS (Intel)', desc: 'Intel 芯片 Mac (.dmg)', action: downloadMacIntel },
+	{ key: 'win-x64', title: 'Windows 客户端', desc: 'Windows 10 / 11 (x64 安装包 .exe)', action: downloadWindows },
+]
 
 function onDesktopMain(menuKey: 'desktop' | 'bottom-desktop', event: MouseEvent) {
 	if (isMacOS.value) return downloadMac()
+	if (isWindows.value) return downloadWindows()
 	onMenuTrigger(menuKey, event)
 }
 
@@ -259,6 +273,7 @@ async function fetchVersions() {
 				: []
 		versions.forEach((item: VersionInfo) => {
 			if (item.platform === 'android' && item.a_url) downloadUrls.value.android = item.a_url
+			if (item.platform === 'Windows' && item.a_url) downloadUrls.value.windows = item.a_url
 			if (item.platform === 'MacOS') {
 				if (item.a_version) desktopVersion.value = item.a_version
 				if (item.a_url) {
@@ -276,6 +291,7 @@ async function fetchVersions() {
 
 onMounted(() => {
 	const ua = navigator.userAgent.toLowerCase()
+	isWindows.value = ua.includes('windows')
 	isMacOS.value = ua.includes('macintosh') || ua.includes('mac os x')
 	isIOS.value = /iphone|ipad|ipod/.test(ua)
 
@@ -514,7 +530,7 @@ onUnmounted(() => {
 								class="btn-primary btn-caret"
 								type="button"
 								id="desktop-menu-trigger"
-								aria-label="选择 macOS 版本"
+								aria-label="选择桌面端版本"
 								aria-haspopup="menu"
 								aria-controls="desktop-menu"
 								:aria-expanded="activeMenu === 'desktop'"
@@ -525,13 +541,16 @@ onUnmounted(() => {
 								</svg>
 							</button>
 							<div class="popover" :class="{ open: activeMenu === 'desktop' }" id="desktop-menu" role="menu">
-								<button class="popover-item" type="button" role="menuitem" @click="downloadMac">
-									<strong>macOS (Apple Silicon)</strong>
-									<span>M1 – M4 系列芯片 (.dmg)</span>
-								</button>
-								<button class="popover-item" type="button" role="menuitem" @click="downloadMacIntel">
-									<strong>macOS (Intel)</strong>
-									<span>Intel 芯片 Mac (.dmg)</span>
+								<button
+									v-for="item in desktopMenuItems"
+									:key="item.key"
+									class="popover-item"
+									type="button"
+									role="menuitem"
+									@click="item.action"
+								>
+									<strong>{{ item.title }}</strong>
+									<span>{{ item.desc }}</span>
 								</button>
 							</div>
 						</div>
@@ -571,7 +590,7 @@ onUnmounted(() => {
 						</a>
 					</div>
 
-					<p class="hero-platforms">macOS · Android · Web · MIT 开源</p>
+					<p class="hero-platforms">macOS · Windows · Android · Web · MIT 开源</p>
 				</div>
 
 				<a class="scroll-cue" href="#tracks" aria-label="向下滑动进入横向音轨画廊" @click="scrollToSelector('#tracks', $event)">
@@ -857,7 +876,7 @@ onUnmounted(() => {
 								class="btn-primary btn-caret"
 								type="button"
 								id="bottom-desktop-trigger"
-								aria-label="选择 macOS 版本"
+								aria-label="选择桌面端版本"
 								aria-haspopup="menu"
 								aria-controls="bottom-desktop-menu"
 								:aria-expanded="activeMenu === 'bottom-desktop'"
@@ -868,13 +887,16 @@ onUnmounted(() => {
 								</svg>
 							</button>
 							<div class="popover popover--up" :class="{ open: activeMenu === 'bottom-desktop' }" id="bottom-desktop-menu" role="menu">
-								<button class="popover-item" type="button" role="menuitem" @click="downloadMac">
-									<strong>macOS (Apple Silicon)</strong>
-									<span>M1 – M4 系列芯片 (.dmg)</span>
-								</button>
-								<button class="popover-item" type="button" role="menuitem" @click="downloadMacIntel">
-									<strong>macOS (Intel)</strong>
-									<span>Intel 芯片 Mac (.dmg)</span>
+								<button
+									v-for="item in desktopMenuItems"
+									:key="item.key"
+									class="popover-item"
+									type="button"
+									role="menuitem"
+									@click="item.action"
+								>
+									<strong>{{ item.title }}</strong>
+									<span>{{ item.desc }}</span>
 								</button>
 							</div>
 						</div>
